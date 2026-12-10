@@ -79,7 +79,7 @@ FEATURES={
  'f.mins_since_sim_swap':({'SIM_SWAP'},'event.customer.id',None,'since',None,False),
  'f.new_device':({'DEVICE_CHANGE'},'event.customer.id',None,'last','event.new_device_id',False),
  'f.out_cnt_60m':(OUT,'event.account_id',60,'count',None,False),
- 'f.out_new_sum_90m':({'TRANSFER'},'event.account_id',90,'sum_new_transfer',None,False),
+ 'f.out_new_sum_90m':({'TRANSFER'},'event.account_id',90,'sum_new_transfer','event.amount',False),
  'f.out_sum_30m_inc':(OUT,'event.account_id',30,'sum','event.amount',True),
  'f.payers_60m':({'TRANSFER'},'event.counterparty.account_id',60,'distinct','event.account_id',False),
  'f.senders_15m':({'TRANSFER'},'event.counterparty.account_id',15,'distinct','event.account_id',True),
@@ -110,19 +110,19 @@ def feature_value(s:Session,e:dict,name:str):
         if pt>now: continue
         if window is not None and pt < now.replace() - __import__('datetime').timedelta(minutes=window): continue
         if agg=='count_false' and p.get('success') is not False: continue
-        if agg=='count_ge' and (type(_get(p,valpath)) is not int or _get(p,valpath)<extra[0]): continue
-        if agg=='count_le' and (type(_get(p,valpath)) is not int or _get(p,valpath)>extra[0]): continue
+        if agg=='count_ge' and (type(_key(p,valpath)) is not int or _key(p,valpath)<extra[0]): continue
+        if agg=='count_le' and (type(_key(p,valpath)) is not int or _key(p,valpath)>extra[0]): continue
         if agg=='sum_new_transfer' and not (_get(p,'counterparty.first_seen') is MISSING or _get(p,'counterparty.first_seen') is None): continue
         candidates.append(p)
     if inc and e.get('type') in types:
         # For current-inclusive definitions, include current event if it meets the same key/window/filter.
-        if agg=='count_ge' and (type(_get(e,valpath)) is not int or _get(e,valpath)<extra[0]): pass
-        elif agg=='count_le' and (type(_get(e,valpath)) is not int or _get(e,valpath)>extra[0]): pass
+        if agg=='count_ge' and (type(_key(e,valpath)) is not int or _key(e,valpath)<extra[0]): pass
+        elif agg=='count_le' and (type(_key(e,valpath)) is not int or _key(e,valpath)>extra[0]): pass
         elif agg=='sum_new_transfer' and not (_get(e,'counterparty.first_seen') is MISSING or _get(e,'counterparty.first_seen') is None): pass
         else: candidates.append(e)
     if agg=='last':
         if not candidates: return MISSING
-        return _get(max(candidates,key=lambda x:dt(x['ts'])),valpath)
+        return _key(max(candidates,key=lambda x:(dt(x['ts']), x['seq'])),valpath)
     if agg in ('since','since_false','since_true'):
         if agg=='since_false': candidates=[x for x in candidates if x.get('success') is False]
         if agg=='since_true': candidates=[x for x in candidates if x.get('success') is True]
@@ -131,13 +131,13 @@ def feature_value(s:Session,e:dict,name:str):
     if agg=='distinct':
         vals=[]
         for x in candidates:
-            v=_get(x,valpath)
+            v=_key(x,valpath)
             if v is not MISSING and not any(type(v)==type(y) and v==y for y in vals): vals.append(v)
         return len(vals)
     if agg in ('count','count_false','count_ge','count_le'): return len(candidates)
-    vals=[_get(x,valpath) for x in candidates]
+    vals=[_key(x,valpath) for x in candidates]
     vals=[v for v in vals if type(v) is int]
-    if agg=='sum': return sum(vals)
+    if agg in ('sum', 'sum_new_transfer'): return sum(vals)
     if agg=='max': return max(vals) if vals else MISSING
     return MISSING
 

@@ -1,5 +1,5 @@
 from __future__ import annotations
-import asyncio, json
+import asyncio, json, re
 from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -11,7 +11,7 @@ SESSIONS:dict[str,Session]={}
 CONDITIONS:dict[str,asyncio.Condition]={}
 
 EVENT_REQUIRED={
- 'SESSION_START':[], 'SESSION_END':[], 'RULES_UPDATE':['rules'],
+ 'SESSION_START':['config'], 'SESSION_END':[], 'RULES_UPDATE':['rules'],
  'LOGIN':['customer','device_id','geo','success'], 'SIM_SWAP':['customer'],
  'DEVICE_CHANGE':['customer','old_device_id','new_device_id'],
  'PASSWORD_RESET':['customer','device_id','method'],
@@ -23,6 +23,7 @@ EVENT_REQUIRED={
  'SALARY_CREDIT':['customer','account_id','amount','source'],
  'REMITTANCE_IN':['customer','account_id','amount','source_country'],
  'ANALYST_VERDICT':['ref_seq','verdict']}
+TIMESTAMP = r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\+06:00'
 ENVELOPE=['session_id','seq','type','ts','received_at']
 CUSTOMER=['id','segment','age_band','account_age_days','last_active_days','avg_monthly_out','home_geo']
 
@@ -35,7 +36,7 @@ def validate(e:Any):
     from datetime import datetime, date, timezone, timedelta
     try:
         for k in ('ts','received_at'):
-            if not isinstance(e[k],str) or not e[k].endswith('+06:00') or len(e[k])!=25: return (400,'INVALID_FIELD')
+            if not isinstance(e[k],str) or not re.fullmatch(TIMESTAMP, e[k]): return (400,'INVALID_FIELD')
             d=datetime.fromisoformat(e[k])
             if d.microsecond: return (400,'INVALID_FIELD')
         if datetime.fromisoformat(e['received_at']) < datetime.fromisoformat(e['ts']): return (400,'INVALID_FIELD')
@@ -50,7 +51,7 @@ def validate(e:Any):
         if not isinstance(c,dict): return (400,'INVALID_FIELD')
         for k in CUSTOMER:
             if k not in c or c[k] is None: return (400,'MISSING_FIELD')
-        if not isinstance(c['id'],str) or c['segment'] not in {'STUDENT','SALARIED','BUSINESS','ELDERLY','EXPAT_FAMILY','GENERAL'} or c['age_band'] not in {'18-25','26-35','36-45','46-59','60+'}: return (400,'INVALID_FIELD')
+        if not isinstance(c['id'],str) or not isinstance(c['segment'], str) or not isinstance(c['age_band'], str) or c['segment'] not in {'STUDENT','SALARIED','BUSINESS','ELDERLY','EXPAT_FAMILY','GENERAL'} or c['age_band'] not in {'18-25','26-35','36-45','46-59','60+'}: return (400,'INVALID_FIELD')
         for k in ('account_age_days','last_active_days','avg_monthly_out'):
             if type(c[k]) is not int or c[k]<0: return (400,'INVALID_FIELD')
         if not isinstance(c['home_geo'],str): return (400,'INVALID_FIELD')
@@ -73,7 +74,9 @@ def validate(e:Any):
             if k not in cp: return (400,'MISSING_FIELD')
         if not all(isinstance(cp[k],str) for k in ('account_id','bank','name')): return (400,'INVALID_FIELD')
         if cp['first_seen'] is not None:
-            try: date.fromisoformat(cp['first_seen'])
+            try:
+                if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', cp['first_seen']): return (400,'INVALID_FIELD')
+                date.fromisoformat(cp['first_seen'])
             except Exception: return (400,'INVALID_FIELD')
     if typ=='MFS_CASHOUT' and 'memo' in e and e['memo'] is not None and not isinstance(e['memo'],str): return (400,'INVALID_FIELD')
     if typ=='TRANSFER' and 'memo' in e and e['memo'] is not None and not isinstance(e['memo'],str): return (400,'INVALID_FIELD')
@@ -89,7 +92,7 @@ def validate(e:Any):
         if any(k not in b or b[k] is None for k in ('account_id','bank','name')): return (400,'MISSING_FIELD')
         if not all(isinstance(b[k],str) for k in ('account_id','bank','name')): return (400,'INVALID_FIELD')
     if typ=='ANALYST_VERDICT':
-        if type(e['ref_seq']) is not int or e['ref_seq']<1 or e['ref_seq']>=e['seq'] or e['verdict'] not in {'FRAUD','LEGIT'}: return (400,'INVALID_FIELD')
+        if type(e['ref_seq']) is not int or e['ref_seq']<1 or e['ref_seq']>=e['seq'] or not isinstance(e['verdict'], str) or e['verdict'] not in {'FRAUD','LEGIT'}: return (400,'INVALID_FIELD')
     if typ=='SESSION_START':
         cfg=e['config']
         if not isinstance(cfg,dict): return (400,'INVALID_FIELD')
@@ -99,7 +102,7 @@ def validate(e:Any):
         if not isinstance(cfg['accounts'],list) or not cfg['accounts']: return (400,'INVALID_FIELD')
         try:
             for k in ('night_start','night_end'):
-                if not isinstance(cfg[k],str) or not cfg[k].endswith('+06:00') or len(cfg[k])!=25: return (400,'INVALID_FIELD')
+                if not isinstance(cfg[k],str) or not re.fullmatch(TIMESTAMP, cfg[k]): return (400,'INVALID_FIELD')
                 datetime.fromisoformat(cfg[k])
         except Exception: return (400,'INVALID_FIELD')
         ids=set(); customer_ids=set()
@@ -181,7 +184,8 @@ async def decide(request:Request):
             if s.pending and min(s.pending)>s.next_seq:
                 try: await asyncio.wait_for(cond.wait(),timeout=s.gap_timeout_ms/1000)
                 except asyncio.TimeoutError:
-                    s.next_seq=min(s.pending)
+                    if s.pending and min(s.pending) > s.next_seq:
+                        s.next_seq=min(s.pending)
                     continue
             else:
                 try: await asyncio.wait_for(cond.wait(),timeout=7.0)

@@ -2,6 +2,7 @@ services:
   - type: web
     name: night-watch-ruet
     runtime: docker
+    numInstances: 1
     plan: starter
     healthCheckPath: /health
     autoDeploy: false

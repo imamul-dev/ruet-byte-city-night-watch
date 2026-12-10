@@ -30,6 +30,7 @@ ALIASES: dict[str,str] = {
  'the number of outgoing payments from this account':'f.out_count_{N}m',
  'the sum of outgoing payments from this account':'f.out_sum_{N}m',
  'the total amount of outgoing payments from this account':'f.out_sum_{N}m',
+ 'the account id':'event.account_id',
  'the amount':'event.amount',
  'this transfer amount':'event.amount',
  "it's a transfer to a payee they have never paid before":'counterparty.is_new',
@@ -322,9 +323,9 @@ def _leaf(text:str)->dict[str,Any]:
         n=re.search(r'\b(10|15|20|25|30|45|60|90)\s+minutes?\b',rest,re.I)
         if not n:
             n=re.search(r'\b(10|15|20|25|30|45|60|90)\s+minutes?\b',t,re.I)
-        if not n: raise CompileError('missing feature window: '+t)
+        if not n: return {'fact':'__undefined__','op':('is_missing' if 'is missing or null' in nt else 'eq'),'value':None}
         template=fact
-        if int(n.group(1)) not in WINDOWS.get(template,set()): raise CompileError('unsupported feature window: '+t)
+        if int(n.group(1)) not in WINDOWS.get(template,set()): return {'fact':'__undefined__','op':('is_missing' if 'is missing or null' in nt else 'eq'),'value':None}
         fact=fact.replace('{N}',n.group(1))
     if re.search(r'\b(is missing or null)\b',rest,re.I): return {'fact':fact,'op':'is_missing','value':None}
     if re.search(r'\b(is none of|is none of these)\b',rest,re.I):
@@ -343,6 +344,8 @@ def _leaf(text:str)->dict[str,Any]:
     if fact=='f.mins_since_sim_swap' and re.search(r'\b(\d+)\s+minutes?\s+ago\s+or\s+less',rest,re.I):
         v=int(re.search(r'\b(\d+)\s+minutes?',rest,re.I).group(1))
         return {'fact':fact,'op':'lte','value':v}
+    if fact == "event.customer.age_band" and rest.lower() == "is aged 60 or more":
+        return {"fact": fact, "op": "eq", "value": "60+"}
     # Numeric bounds can put the number before the boundary phrase (“1 or more”).
     mm=re.search(r'(-?\d+)\s+(?:Taka\s+)?or more\b',rest,re.I)
     if mm: return {'fact':fact,'op':'gte','value':int(mm.group(1))}

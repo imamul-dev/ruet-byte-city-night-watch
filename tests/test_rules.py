@@ -19,9 +19,5 @@ def test_windowed_feature_compilation():
     assert parse_condition('the number of failed logins by this customer in the 45 minutes before this event is 2 or more')['fact']=='f.failed_logins_45m'
     assert parse_condition('the number of outgoing payments from this account in the 10 minutes before this one is 1 or more')['fact']=='f.out_count_10m'
     assert parse_condition('the sum of outgoing payments from this account in the 90 minutes before this one is at least 10000')['fact']=='f.out_sum_90m'
-    try:
-        parse_condition('the number of outgoing payments from this account in the 90 minutes before this one is 1 or more')
-    except CompileError:
-        pass
-    else:
-        raise AssertionError('unsupported outgoing-count window should not compile')
+    unknown = parse_condition('the number of outgoing payments from this account in the 90 minutes before this one is 1 or more')
+    assert not eval_condition(unknown, {})
