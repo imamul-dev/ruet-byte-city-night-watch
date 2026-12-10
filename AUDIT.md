@@ -11,7 +11,7 @@ Compared the restored project against the supplied Problem Statement §§5–14,
 | Ordering and isolation | Tested reverse-order burst of 30, concurrent wave, stale arrival after timeout, payload mismatch, duplicate replay after rule replacement, and two sessions sharing sequence numbers. No production network latency or prolonged multi-session stress measurement. |
 | Money and consequences | Tests cover incoming credits, insufficient funds, freeze, hold capacity, FRAUD release and payee marking, internal LEGIT capture and repeated verdict. Window boundaries and every cross-product of rule decisions and ledger state have not been exhausted. |
 | Responses | Night 0 includes exact explanation and facts equality. Other tests check selected fields, errors and canonical ACK. Arbitrary paraphrases and explanations outside the practice fixture remain unverified. |
-| Hosting and submission | Docker runs one worker. Render blueprint selects one always-on Starter instance and manual deployment. State lives in that process and is lost on restart. No live HTTPS, restart recovery, 48-hour uptime or explanation-video verification. Participant Guidelines were referenced in the statement but were not supplied. |
+| Hosting and submission | Docker runs one worker. Render blueprint selects one Free instance (can sleep after 15 idle minutes) and manual deployment. State lives in that process and is lost on restart. No live HTTPS, restart recovery, 48-hour uptime or explanation-video verification. Participant Guidelines were referenced in the statement but were not supplied. |
 
 ## Known limitations
 
